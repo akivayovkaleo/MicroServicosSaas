@@ -117,6 +117,25 @@ export async function listAppointmentsInRange(
     .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
 }
 
+/**
+ * Most recent appointments across the whole store, newest first.
+ *
+ * Used to build the per-customer counters on the customer list. Bounded on
+ * purpose: a shop with years of history does not need every row read to show
+ * how often someone comes in.
+ */
+export async function listRecentAppointments(
+  storeId: string,
+  limit = 3000,
+): Promise<Appointment[]> {
+  const snapshot = await appointmentsRef(storeId)
+    .orderBy('startAt', 'desc')
+    .limit(limit)
+    .get();
+
+  return snapshot.docs.map((doc) => appointmentFromDoc(doc.id, doc.data()));
+}
+
 export async function listAppointmentsForCustomer(
   storeId: string,
   customerId: string,

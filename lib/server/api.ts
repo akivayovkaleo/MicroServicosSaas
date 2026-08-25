@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { NextResponse } from 'next/server';
-import type { ZodSchema } from 'zod';
+import type { ZodTypeAny, output as ZodOutput } from 'zod';
 
 import { ConfigError, adminAuth, db } from './firebase-admin';
 import type { Store } from '../types';
@@ -56,7 +56,10 @@ export function route<Args extends unknown[]>(
 }
 
 /** Parses and validates a JSON body, turning schema errors into 400s. */
-export async function parseBody<T>(request: Request, schema: ZodSchema<T>): Promise<T> {
+export async function parseBody<S extends ZodTypeAny>(
+  request: Request,
+  schema: S,
+): Promise<ZodOutput<S>> {
   let raw: unknown;
   try {
     raw = await request.json();
