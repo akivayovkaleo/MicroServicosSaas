@@ -1,0 +1,63 @@
+rules_version = '2';
+
+/**
+ * Regras de segurança do Firestore.
+ *
+ * Arquitetura: todo acesso a dados do app passa pelas rotas /api, que usam o
+ * Admin SDK depois de verificar o dono da loja. O SDK Admin ignora estas
+ * regras — elas existem como segunda barreira, valendo para qualquer cliente
+ * que fale direto com o Firestore (um token vazado, um script, um app futuro).
+ *
+ * Princípios:
+ *   1. Escrita direta do cliente é sempre negada. Criar agendamento exige
+ *      checar conflito de horário, o que uma regra não consegue fazer.
+ *   2. Leitura só do dono da loja, nunca entre lojas.
+ *   3. A página pública não lê nada daqui: ela é renderizada no servidor e
+ *      recebe apenas os campos públicos da loja.
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function storeData(storeId) {
+      return get(/databases/$(database)/documents/stores/$(storeId)).data;
+    }
+
+    function isStoreOwner(storeId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/stores/$(storeId))
+        && storeData(storeId).ownerUid == request.auth.uid;
+    }
+
+    // Dados da loja: o dono lê os seus. Escrita apenas pelo servidor.
+    match /stores/{storeId} {
+      allow get, list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create, update, delete: if false;
+
+      // Serviços, profissionais, clientes e agendamentos.
+      // Clientes e agendamentos são dados sensíveis: só o dono da loja lê.
+      match /{subcollection}/{docId} {
+        allow read: if isStoreOwner(storeId);
+        allow write: if false;
+      }
+    }
+
+    // Ponteiro slug -> storeId. Resolvido no servidor; o cliente não precisa.
+    match /slugs/{slug} {
+      allow read, write: if false;
+    }
+
+    // Mensagens recebidas pelo webhook do WhatsApp. Escrita só pelo servidor.
+    match /whatsappInbound/{messageId} {
+      allow read, write: if false;
+    }
+
+    // Qualquer coleção não prevista acima fica fechada.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

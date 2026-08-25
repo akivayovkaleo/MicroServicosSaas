@@ -1,0 +1,21 @@
+rules_version = '2';
+
+/**
+ * Regras do Firebase Storage.
+ *
+ * O upload passa pela rota /api/admin/stores/[storeId]/upload, que confere o
+ * dono da loja antes de gravar com o Admin SDK. As regras do Storage não
+ * conseguem ler o Firestore, ou seja, não têm como saber quem é dono de qual
+ * loja — por isso a escrita direta do cliente é negada por completo.
+ *
+ * As imagens são servidas por URL com token de download do Firebase, que
+ * funciona independente destas regras.
+ */
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read: if false;
+      allow write: if false;
+    }
+  }
+}

@@ -13,6 +13,7 @@
 import { type FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
 import {
   type Auth,
+  connectAuthEmulator,
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
@@ -45,8 +46,20 @@ export function getFirebaseApp(): FirebaseApp {
   return getApps().length ? getApp() : initializeApp(firebaseConfig);
 }
 
+let emulatorConnected = false;
+
 export function getFirebaseAuth(): Auth {
-  return getAuth(getFirebaseApp());
+  const auth = getAuth(getFirebaseApp());
+
+  // Local development against `firebase emulators:start`. Unset in production,
+  // where the real Auth service is used.
+  const emulatorHost = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST;
+  if (emulatorHost && !emulatorConnected) {
+    emulatorConnected = true;
+    connectAuthEmulator(auth, `http://${emulatorHost}`, { disableWarnings: true });
+  }
+
+  return auth;
 }
 
 export {

@@ -95,45 +95,76 @@ export interface AvailabilityQuery {
   now?: Date;
 }
 
-export async function getDayAvailability(query: AvailabilityQuery): Promise<DayAvailability> {
-  const { store, date } = query;
-  const now = query.now ?? new Date();
+/** Everything the engine needs for a store, read once and reused per day. */
+interface AvailabilityContext {
+  service: Service;
+  candidates: Professional[];
+  /** Appointments grouped by date over the requested range. */
+  byDate: Map<string, Appointment[]>;
+}
 
-  if (!isValidDate(date)) throw new ApiError(400, 'Data inválida.');
-
+async function loadAvailabilityContext(
+  store: Store,
+  serviceId: string,
+  professionalId: string,
+  from: string,
+  to: string,
+): Promise<AvailabilityContext | null> {
   const [services, professionals] = await Promise.all([
     listServices(store.id, { onlyActive: true }),
     listProfessionals(store.id, { onlyActive: true }),
   ]);
 
-  const service = services.find((item) => item.id === query.serviceId);
+  const service = services.find((item) => item.id === serviceId);
   if (!service) {
     throw new ApiError(404, 'Serviço não encontrado ou indisponível.', 'service_not_found');
   }
 
-  const emptyDay: DayAvailability = { date, slots: [], bySlot: {} };
-
-  // Outside the bookable window there is nothing to compute.
-  const today = todayInTimeZone(store.timezone, now);
-  if (date < today) return emptyDay;
-  if (daysBetween(today, date) > store.bookingHorizonDays) return emptyDay;
-
   let candidates = eligibleProfessionals(professionals, service.id);
-  if (query.professionalId !== ANY_PROFESSIONAL) {
-    candidates = candidates.filter((pro) => pro.id === query.professionalId);
+  if (professionalId !== ANY_PROFESSIONAL) {
+    candidates = candidates.filter((pro) => pro.id === professionalId);
   }
-  if (candidates.length === 0) return emptyDay;
+  if (candidates.length === 0) return null;
 
-  const busy = busyFromAppointments(await appointmentsOn(store.id, date));
+  // One query for the whole range instead of one per day: a two-week strip on
+  // the public page has to be a handful of reads, not a hundred.
+  const snapshot = await appointmentsRef(store.id)
+    .where('date', '>=', from)
+    .where('date', '<=', to)
+    .get();
 
-  const perProfessional = candidates.map((pro) => ({
+  const byDate = new Map<string, Appointment[]>();
+  for (const doc of snapshot.docs) {
+    const appointment = appointmentFromDoc(doc.id, doc.data());
+    byDate.set(appointment.date, [...(byDate.get(appointment.date) ?? []), appointment]);
+  }
+
+  return { service, candidates, byDate };
+}
+
+/** Runs the engine for one date against an already-loaded context. */
+function availabilityForDate(
+  store: Store,
+  context: AvailabilityContext,
+  date: string,
+  now: Date,
+): DayAvailability {
+  const empty: DayAvailability = { date, slots: [], bySlot: {} };
+
+  const today = todayInTimeZone(store.timezone, now);
+  if (date < today) return empty;
+  if (daysBetween(today, date) > store.bookingHorizonDays) return empty;
+
+  const busy = busyFromAppointments(context.byDate.get(date) ?? []);
+
+  const perProfessional = context.candidates.map((pro) => ({
     professionalId: pro.id,
     slots: computeAvailableSlots({
       date,
       timeZone: store.timezone,
       businessHours: store.businessHours,
       workingHours: pro.workingHours,
-      serviceDurationMinutes: service.durationMinutes,
+      serviceDurationMinutes: context.service.durationMinutes,
       busy: busy.intervals[pro.id] ?? [],
       slotIntervalMinutes: store.slotIntervalMinutes,
       minLeadTimeMinutes: store.minLeadTimeMinutes,
@@ -145,6 +176,24 @@ export async function getDayAvailability(query: AvailabilityQuery): Promise<DayA
   return { date, slots: combined.slots, bySlot: combined.bySlot };
 }
 
+export async function getDayAvailability(query: AvailabilityQuery): Promise<DayAvailability> {
+  const { store, date } = query;
+  const now = query.now ?? new Date();
+
+  if (!isValidDate(date)) throw new ApiError(400, 'Data inválida.');
+
+  const context = await loadAvailabilityContext(
+    store,
+    query.serviceId,
+    query.professionalId,
+    date,
+    date,
+  );
+  if (!context) return { date, slots: [], bySlot: {} };
+
+  return availabilityForDate(store, context, date, now);
+}
+
 /**
  * Availability for a stretch of days, used by the public page to grey out the
  * days with nothing free before the customer taps them.
@@ -152,12 +201,23 @@ export async function getDayAvailability(query: AvailabilityQuery): Promise<DayA
 export async function getAvailabilityRange(
   query: Omit<AvailabilityQuery, 'date'> & { from: string; days: number },
 ): Promise<DayAvailability[]> {
-  const days = Math.min(Math.max(1, query.days), 31);
+  const now = query.now ?? new Date();
+
+  if (!isValidDate(query.from)) throw new ApiError(400, 'Data inválida.');
+
+  const days = Math.min(Math.max(1, Math.round(query.days) || 1), 31);
   const dates = Array.from({ length: days }, (_, index) => addDays(query.from, index));
 
-  return Promise.all(
-    dates.map((date) => getDayAvailability({ ...query, date })),
+  const context = await loadAvailabilityContext(
+    query.store,
+    query.serviceId,
+    query.professionalId,
+    dates[0],
+    dates[dates.length - 1],
   );
+  if (!context) return dates.map((date) => ({ date, slots: [], bySlot: {} }));
+
+  return dates.map((date) => availabilityForDate(query.store, context, date, now));
 }
 
 export interface CreateAppointmentInput {

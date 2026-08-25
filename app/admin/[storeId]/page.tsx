@@ -112,6 +112,17 @@ export default function AgendaPage() {
 
   const needsSetup = services.length === 0 || professionals.length === 0;
 
+  /** Names only what is actually still missing, so the warning stays useful. */
+  const setupMessage = (() => {
+    if (services.length === 0 && professionals.length === 0) {
+      return `Cadastre pelo menos um ${vertical.terms.service} e um ${vertical.terms.professional} para liberar seu link público.`;
+    }
+    if (services.length === 0) {
+      return `Cadastre pelo menos um ${vertical.terms.service} para liberar seu link público.`;
+    }
+    return `Cadastre pelo menos um ${vertical.terms.professional} para liberar seu link público.`;
+  })();
+
   return (
     <>
       <PageHeader
@@ -132,18 +143,14 @@ export default function AgendaPage() {
       {isNewStore && (
         <div className="mb-4">
           <Alert tone="success">
-            Tudo pronto! Cadastre seus {vertical.terms.services} e sua equipe, depois compartilhe
-            seu link para começar a receber agendamentos.
+            Estabelecimento criado! {needsSetup ? setupMessage : 'Compartilhe seu link para começar a receber agendamentos.'}
           </Alert>
         </div>
       )}
 
       {needsSetup && (
         <div className="mb-4">
-          <Alert tone="warning">
-            Seu link público só aceita agendamentos depois que você cadastrar pelo menos um{' '}
-            {vertical.terms.service} e um {vertical.terms.professional}.
-          </Alert>
+          <Alert tone="warning">{setupMessage}</Alert>
         </div>
       )}
 
@@ -234,7 +241,7 @@ export default function AgendaPage() {
             title="Nenhum agendamento neste período"
             message={
               needsSetup
-                ? `Cadastre seus ${vertical.terms.services} e sua equipe para liberar o link público.`
+                ? setupMessage
                 : 'Compartilhe seu link de agendamento ou marque um horário manualmente.'
             }
             action={

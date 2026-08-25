@@ -70,14 +70,38 @@ export function storageBucketName(): string {
   );
 }
 
-let firestoreInstance: Firestore | null = null;
+/**
+ * Memoised on globalThis, not on the module.
+ *
+ * Next.js bundles each route separately, so a module-level variable is *not*
+ * shared between routes: the second route to run would get a fresh `null`,
+ * call `settings()` on the already-initialised Firestore, and throw. The
+ * global survives across bundles and across hot reloads in development.
+ */
+const FIRESTORE_KEY = Symbol.for('agenda-saas.firestore');
+
+type GlobalWithFirestore = typeof globalThis & { [FIRESTORE_KEY]?: Firestore };
 
 export function db(): Firestore {
-  if (!firestoreInstance) {
-    firestoreInstance = getFirestore(getAdminApp());
-    firestoreInstance.settings({ ignoreUndefinedProperties: true });
+  const scope = globalThis as GlobalWithFirestore;
+
+  if (!scope[FIRESTORE_KEY]) {
+    const instance = getFirestore(getAdminApp());
+
+    // settings() may only be called once per Firestore instance, and only
+    // before any other call on it. The instance itself is cached by the Admin
+    // SDK per app, so another bundle may already have configured it — in which
+    // case this throws and the existing (identical) settings are what we want.
+    try {
+      instance.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // Already initialised elsewhere; nothing to do.
+    }
+
+    scope[FIRESTORE_KEY] = instance;
   }
-  return firestoreInstance;
+
+  return scope[FIRESTORE_KEY];
 }
 
 export function adminAuth(): Auth {

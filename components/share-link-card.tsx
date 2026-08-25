@@ -35,28 +35,31 @@ export function ShareLinkCard({ slug }: { slug: string }) {
   const shareText = encodeURIComponent(`Agende seu horário pelo link: ${fullUrl}`);
 
   return (
-    <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-        <LinkIcon className="h-5 w-5" />
-      </span>
+    <Card className="px-4 py-3">
+      <div className="flex items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+          <LinkIcon className="h-5 w-5" />
+        </span>
 
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-slate-500">Seu link de agendamento</p>
-        <a
-          href={path}
-          target="_blank"
-          rel="noreferrer"
-          className="block truncate text-sm font-semibold text-slate-900 hover:text-brand-700"
-        >
-          {fullUrl}
-        </a>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium text-slate-500">Seu link de agendamento</p>
+          <a
+            href={path}
+            target="_blank"
+            rel="noreferrer"
+            className="block truncate text-sm font-semibold text-slate-900 hover:text-brand-700"
+          >
+            {fullUrl}
+          </a>
+        </div>
       </div>
 
-      <div className="flex gap-2">
+      {/* Full-width buttons on the phone, inline once there is room. */}
+      <div className="mt-3 flex gap-2 sm:mt-2 sm:justify-end">
         <button
           type="button"
           onClick={() => void copy()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:h-9 sm:flex-none"
         >
           {copied ? (
             <>
@@ -72,7 +75,7 @@ export function ShareLinkCard({ slug }: { slug: string }) {
           href={`https://wa.me/?text=${shareText}`}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
+          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white transition hover:bg-emerald-700 sm:h-9 sm:flex-none"
         >
           <WhatsAppIcon className="h-4 w-4" />
           Compartilhar
