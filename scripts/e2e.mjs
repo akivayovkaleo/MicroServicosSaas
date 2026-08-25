@@ -366,9 +366,78 @@ async function encaixeManual() {
   check('link público não aceita fora do expediente', publico.status === 409, `(${publico.status})`);
 }
 
+
+/** Sinal e pagamento: o valor é do servidor, nunca do navegador. */
+async function pagamentoDeSinal() {
+  console.log('\n===== Sinal e checkout =====');
+  const ptoken = (await (await fetch(`${AUTH}/accounts:signUp?key=fake`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `pg${Date.now()}@t.com`, password: 'senha123', returnSecureToken: true }) })).json()).idToken;
+
+  const W = [{ start: '09:00', end: '18:00' }];
+  const hours = { dom: [], seg: W, ter: W, qua: W, qui: W, sex: W, sab: W };
+  const slug = `sinal-${Date.now().toString(36)}`;
+  const store = (await api('/api/admin/stores', { method: 'POST', token: ptoken, body: {
+    name: 'Salão Sinal', slug, vertical: 'salao', address: '', phone: '', whatsapp: '',
+    timezone: 'America/Sao_Paulo', primaryColor: '#7C3AED', businessHours: hours, seedSampleServices: false } })).json.store;
+
+  // Serviço de R$ 200 com sinal de 30% = R$ 60.
+  const svc = (await api(`/api/admin/stores/${store.id}/services`, { method: 'POST', token: ptoken, body: {
+    name: 'Coloração', durationMinutes: 60, price: 200, category: '', description: '',
+    active: true, order: 0, depositPercent: 30 } })).json.service;
+  check('serviço aceita percentual de sinal', svc?.depositPercent === 30, JSON.stringify(svc));
+
+  const pro = (await api(`/api/admin/stores/${store.id}/professionals`, { method: 'POST', token: ptoken, body: {
+    name: 'Ana', serviceIds: [svc.id], photoUrl: null, active: true, workingHours: null, order: 0 } })).json.professional;
+
+  const d = new Date(Date.now() + 6 * 86400000);
+  while (d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1);
+  const date = d.toISOString().slice(0, 10);
+  const book = (extra) => ({ slug, serviceId: svc.id, professionalId: pro.id, date,
+    customerName: 'Cliente', customerEmail: '', notes: '', extraFields: {}, ...extra });
+
+  console.log('\n== Sinal chega ao servidor ==');
+  const comSinal = await api('/api/public/book', { method: 'POST', body: book({
+    startTime: '09:00', customerPhone: '(11) 91111-1111', payment: { method: 'pix', kind: 'sinal' } }) });
+  check('agendamento criado com sinal', comSinal.status === 201, JSON.stringify(comSinal.json));
+  check('pagamento gravado', comSinal.json?.appointment?.payment !== null);
+  check('valor do sinal = 30% de 200', comSinal.json?.appointment?.payment?.amount === 60,
+    `(${comSinal.json?.appointment?.payment?.amount})`);
+  check('status pago', comSinal.json?.appointment?.payment?.status === 'pago');
+  check('total registrado', comSinal.json?.appointment?.payment?.total === 200);
+
+  console.log('\n== Valor total ==');
+  const total = await api('/api/public/book', { method: 'POST', body: book({
+    startTime: '10:00', customerPhone: '(11) 92222-2222', payment: { method: 'cartao', kind: 'total' } }) });
+  check('paga o valor cheio', total.json?.appointment?.payment?.amount === 200, `(${total.json?.appointment?.payment?.amount})`);
+  check('método registrado', total.json?.appointment?.payment?.method === 'cartao');
+
+  console.log('\n== Sem pagamento ==');
+  const semPg = await api('/api/public/book', { method: 'POST', body: book({
+    startTime: '11:00', customerPhone: '(11) 93333-3333' }) });
+  check('agendamento sem sinal fica sem pagamento', semPg.json?.appointment?.payment === null);
+
+  console.log('\n== Valor não pode vir do navegador ==');
+  // Tenta forjar um sinal de R$ 0,01; o servidor recalcula a partir do serviço.
+  const forjado = await api('/api/public/book', { method: 'POST', body: book({
+    startTime: '13:00', customerPhone: '(11) 94444-4444',
+    payment: { method: 'pix', kind: 'sinal', amount: 0.01, total: 0.01 } }) });
+  check('valor forjado é ignorado, recalculado em 60', forjado.json?.appointment?.payment?.amount === 60,
+    `(${forjado.json?.appointment?.payment?.amount})`);
+
+  console.log('\n== O painel enxerga o pagamento ==');
+  const agenda = await api(
+    `/api/admin/stores/${store.id}/appointments?from=${date}&to=${date}`,
+    { token: ptoken },
+  );
+  const pagos = (agenda.json?.appointments ?? []).filter((a) => a.payment?.status === 'pago');
+  check('agenda devolve os pagamentos gravados', pagos.length === 3, `(${pagos.length})`);
+}
+
 try {
   await fluxoPrincipal();
   await encaixeManual();
+  await pagamentoDeSinal();
 } catch (error) {
   console.error('\nERRO FATAL:', error);
   process.exit(1);

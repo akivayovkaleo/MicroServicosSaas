@@ -1,0 +1,59 @@
+# ---------------------------------------------------------------------------
+# Subida local ou em servidor caseiro (TrueNAS, Unraid, Synology, VPS).
+#
+#   docker compose up -d --build
+#
+# Sem variáveis de Firebase preenchidas, o app sobe em modo demonstração:
+# funciona inteiro, com os dados no navegador de quem acessa.
+# ---------------------------------------------------------------------------
+
+services:
+  agenda:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Embutidas no bundle durante o build — precisam estar aqui, não em
+        # `environment`, para chegarem ao navegador.
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:-}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:-}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-}
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:-}
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:-}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-}
+        NEXT_PUBLIC_DISABLE_SIGNUP: ${NEXT_PUBLIC_DISABLE_SIGNUP:-}
+
+    image: agenda-saas:latest
+    container_name: agenda-saas
+    restart: unless-stopped
+
+    ports:
+      - '${PORT:-3000}:3000'
+
+    environment:
+      # Lidas em tempo de execução pelo servidor.
+      PORT: 3000
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
+      FIREBASE_STORAGE_BUCKET: ${FIREBASE_STORAGE_BUCKET:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_TEMPLATE_CONFIRMATION: ${WHATSAPP_TEMPLATE_CONFIRMATION:-}
+      WHATSAPP_TEMPLATE_REMINDER: ${WHATSAPP_TEMPLATE_REMINDER:-}
+      CRON_SECRET: ${CRON_SECRET:-}
+      REMINDER_LEAD_MINUTES: ${REMINDER_LEAD_MINUTES:-120}
+
+    volumes:
+      # Volume persistente. Hoje a aplicação não grava nada aqui — os dados
+      # ficam no Firestore ou no navegador —, mas o ponto de montagem existe
+      # para que adicionar um banco local não exija recriar o container.
+      # Em TrueNAS, aponte para um dataset: /mnt/tank/apps/agenda:/app/data
+      - agenda-data:/app/data
+
+volumes:
+  agenda-data:

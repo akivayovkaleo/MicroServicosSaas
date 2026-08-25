@@ -1,20 +1,39 @@
 # Agenda — plataforma de agendamento online
 
-Plataforma multi-tenant de agendamento: cada estabelecimento tem seu próprio
-link público, onde o cliente final escolhe o serviço, vê os horários realmente
-livres, marca e recebe a confirmação por WhatsApp — sem criar conta.
+Plataforma multi-tenant de agendamento: cada estabelecimento tem uma **landing
+page própria**, onde o cliente final escolhe o serviço, vê os horários realmente
+livres, paga o sinal e confirma — sem criar conta.
+
+No mesmo repositório vive **A Vila**, o controle financeiro gamificado
+([guia completo](./docs/GUIA_VILA.md)).
 
 O motor de agendamento é genérico. A Fase 1 entrega salão de beleza e barbearia
 prontos para vender; construtora (visita técnica/vistoria) já está modelada e
 entra sem reescrever schema, engine ou rotas.
+
+## Rodar agora, sem configurar nada
+
+```bash
+npm install && npm run dev
+```
+
+Abra <http://localhost:3000/login> e clique em **Entrar na demonstração**.
+
+Sem Firebase configurado o app entra sozinho em **modo demonstração**: um salão
+já em funcionamento, com agenda, clientes e histórico, tudo no `localStorage` do
+navegador. Dá para percorrer o produto inteiro — painel, link público, checkout
+do sinal e a Vila — sem banco de dados, sem chave de API e sem custo.
+
+Configurar o Firebase troca o backend sem mudar nenhuma tela.
 
 ---
 
 ## Sumário
 
 1. [O que já funciona](#o-que-já-funciona)
-2. [Stack](#stack)
-3. [Rodando localmente](#rodando-localmente)
+2. [Documentação](#documentação)
+3. [Stack](#stack)
+4. [Rodando localmente](#rodando-localmente)
 4. [Criando o projeto Firebase](#criando-o-projeto-firebase)
 5. [Configurando o WhatsApp Cloud API](#configurando-o-whatsapp-cloud-api)
 6. [Publicando na Vercel](#publicando-na-vercel)
@@ -29,13 +48,17 @@ entra sem reescrever schema, engine ou rotas.
 
 ## O que já funciona
 
-**Link público (`/loja/[slug]`)**
+**Link público (`/loja/[slug]`)** — uma landing page de venda, não um formulário
 
+- Capa, logo, cor da marca, catálogo com preço e duração, equipe, horários e endereço.
 - Escolha de serviço → profissional (ou "qualquer um disponível") → dia → horário → dados.
 - Horários calculados a partir da agenda real, do expediente da loja, do horário
   próprio de cada profissional e da duração do serviço.
 - Dias sem vaga aparecem desabilitados; a página abre já no primeiro dia com horário livre.
 - Duas pessoas tentando o mesmo horário ao mesmo tempo: só uma consegue (transação no Firestore).
+- **Checkout de sinal**: BR Code Pix montado de verdade (EMV + CRC16), QR legível
+  por app de banco, timer de expiração, copia e cola e cartão fictício. O
+  percentual é definido por serviço no painel.
 - Confirmação por WhatsApp no ato e arquivo `.ics` para a agenda do celular.
 - Sem login, sem app, funciona em qualquer celular.
 
@@ -44,8 +67,18 @@ entra sem reescrever schema, engine ou rotas.
 - Agenda do dia e da semana em lista, com concluído / não veio / cancelado em um toque.
 - Agendamento manual, para quem liga ou aparece — com encaixe fora do expediente quando preciso.
 - CRUD de serviços (duração, preço, categoria) e de profissionais (foto, serviços, horário próprio).
-- Clientes com histórico de visitas, total gasto e anotações internas.
+- Clientes com histórico de visitas, total gasto, anotações internas e marcação
+  de inadimplência.
 - Configurações: identidade, logo, capa, cor, fuso, expediente e regras de agendamento.
+
+**A Vila (`/vila`)** — controle financeiro gamificado
+
+- Cada categoria de gasto é uma construção: castelo (moradia), moinho
+  (alimentação), taverna (lazer), mina de ouro (metas).
+- Estourou o teto, o prédio pega fogo; entre 80% e 100%, entra em obras.
+- Alternância em um clique entre a cena e o painel tradicional.
+- Espaço individual e espaço do casal, com acerto de contas.
+- Conselheiro que lê os números e escreve o diagnóstico em português.
 
 **Notificações**
 
@@ -54,6 +87,14 @@ entra sem reescrever schema, engine ou rotas.
 - Webhook de entrada pronto e registrando mensagens (bot de conversa fica para a próxima fase).
 
 ---
+
+## Documentação
+
+| Documento | Assunto |
+| --- | --- |
+| [`docs/GUIA_VILA.md`](./docs/GUIA_VILA.md) | Mecânica da Vila, estados, nota de saúde, roteiro de testes e backlog |
+| [`docs/DEPLOY.md`](./docs/DEPLOY.md) | Vercel, Docker, TrueNAS, volume persistente e verificação pós-deploy |
+| [`docs/COMERCIAL_E_SETUP.md`](./docs/COMERCIAL_E_SETUP.md) | Planos, precificação, playbook de venda e resumo da stack |
 
 ## Stack
 
@@ -65,23 +106,27 @@ entra sem reescrever schema, engine ou rotas.
 | Imagens | Firebase Storage |
 | Estilo | Tailwind CSS v4 |
 | Mensagens | WhatsApp Cloud API (oficial, da Meta) |
-| Deploy | Vercel |
+| Pagamento | BR Code Pix próprio; liquidação simulada |
+| Protótipo | Mocks em `localStorage`, sem servidor |
+| Deploy | Vercel ou Docker ([`docs/DEPLOY.md`](./docs/DEPLOY.md)) |
 
 ---
 
 ## Rodando localmente
 
-Requisitos: **Node.js 20+** e um projeto Firebase (veja a seção seguinte).
+Requisitos: **Node.js 20+**. O Firebase é opcional — sem ele o app roda em modo
+demonstração.
 
 ```bash
 git clone <url-do-repositorio>
 cd MicroServicosSaas
 npm install
 
-cp .env.example .env.local
-# preencha .env.local conforme o passo a passo abaixo
+npm run dev        # já funciona: modo demonstração
 
-npm run dev
+# para o backend real:
+cp .env.example .env.local
+# preencha conforme o passo a passo abaixo
 ```
 
 Abra <http://localhost:3000>.
@@ -310,24 +355,37 @@ curl "https://seu-app.vercel.app/api/cron/reminders?secret=SEU_CRON_SECRET"
 ## Arquitetura
 
 ```
-app/
-  loja/[slug]/            Página pública de agendamento (renderizada no servidor)
-  admin/                  Painel autenticado
-    onboarding/           Cadastro inicial da loja
-    [storeId]/            Agenda, serviços, profissionais, clientes, ajustes
-  api/
-    public/               Endpoints sem login: loja, disponibilidade, agendar
-    admin/                Endpoints do painel (exigem token + dono da loja)
-    whatsapp/webhook/     Verificação e recebimento da Meta
-    cron/reminders/       Job de lembretes
-lib/
-  scheduling/             Motor de horários e fuso — puro, sem dependências
-  server/                 Admin SDK, repositório, regras de negócio
-  client/                 Cliente HTTP do navegador
-  verticals.ts            Dicionário de termos e campos por vertical
-  whatsapp.ts             Cloud API: envio, templates e assinatura do webhook
-components/               UI compartilhada entre painel e página pública
+src/
+  app/
+    loja/[slug]/          Landing page do estabelecimento + agendamento + checkout
+    admin/                Painel autenticado
+      onboarding/         Cadastro inicial da loja
+      [storeId]/          Agenda, serviços, profissionais, clientes, ajustes
+    vila/                 Controle financeiro gamificado
+    api/
+      public/             Endpoints sem login: loja, disponibilidade, agendar
+      admin/              Endpoints do painel (exigem token + dono da loja)
+      whatsapp/webhook/   Verificação e recebimento da Meta
+      cron/reminders/     Job de lembretes
+  components/
+    dashboard/            VillageView, TraditionalView e a cena SVG
+    ui/                   Primitivas compartilhadas
+  lib/
+    scheduling/           Motor de horários e fuso — puro, sem dependências
+    finance/              Modelo financeiro e saúde da vila — puro
+    ai/                   Contratos e conselheiro simulado
+    demo/                 Banco em localStorage e dados de exemplo
+    server/               Admin SDK, repositório, regras de negócio
+    client/               Adaptador de dados do navegador
+    payments.ts           Sinal e BR Code Pix — puro
+    verticals.ts          Dicionário de termos e campos por vertical
+    whatsapp.ts           Cloud API: envio, templates e assinatura do webhook
 ```
+
+**Um adaptador decide a origem dos dados.** `src/lib/client/data.ts` é o único
+lugar que sabe se a informação vem do `localStorage` ou das rotas `/api`.
+Nenhuma tela sabe qual dos dois está ativo — foi o que permitiu adicionar o modo
+demonstração sem reescrever componente nenhum.
 
 **Todo acesso a dados passa pelas rotas `/api`**, que usam o Admin SDK depois de
 verificar o dono da loja. O navegador só fala com o Firebase para autenticar.
@@ -458,15 +516,17 @@ um profissional com agenda.
 
 ### Unitários — `npm test`
 
-55 testes cobrem o que quebra em silêncio: aritmética de horários, conversão de
+94 testes cobrem o que quebra em silêncio: aritmética de horários, conversão de
 fuso com horário de verão, encaixe do serviço dentro do expediente, intervalo de
-almoço, antecedência mínima, assinatura do webhook e leitura do payload da Meta.
+almoço, antecedência mínima, cálculo do sinal, integridade do BR Code do Pix
+(CRC16 contra o vetor canônico), saúde financeira da Vila, assinatura do webhook
+e leitura do payload da Meta.
 
 O motor não depende de Firebase, então roda em milissegundos e sem credenciais.
 
 ### Integração — `npm run test:e2e`
 
-52 verificações contra o produto de verdade: HTTP, Firestore, autenticação e
+63 verificações contra o produto de verdade: HTTP, Firestore, autenticação e
 transações. É onde se comprova o que os unitários não alcançam — uma loja não
 enxerga a outra, e seis tentativas simultâneas no mesmo horário resultam em
 exatamente um agendamento.
@@ -497,3 +557,4 @@ Nada toca um projeto Firebase real. O que é verificado:
 | Painel | status, clientes sem duplicar por telefone, cancelamento libera horário |
 | Exclusão | serviço com agenda futura é desativado, não excluído |
 | Encaixe manual | fura o expediente, mas nunca sobrepõe outro agendamento |
+| Sinal | valor recalculado no servidor — um valor forjado no navegador é ignorado |

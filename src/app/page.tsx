@@ -59,6 +59,12 @@ export default function HomePage() {
 
         <div className="flex items-center gap-2">
           <Link
+            href="/vila"
+            className="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 sm:block"
+          >
+            A Vila
+          </Link>
+          <Link
             href="/login"
             className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
           >
@@ -177,6 +183,35 @@ export default function HomePage() {
           </div>
         </section>
       </main>
+
+        {/* Segundo produto do ecossistema */}
+        <section className="mx-auto max-w-5xl px-4 pb-14">
+          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-slate-900 to-slate-700 p-8 text-white sm:p-10">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+              Também no ecossistema
+            </p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+              A Vila — controle financeiro que você entende de relance
+            </h2>
+            <p className="mt-3 max-w-xl text-slate-200">
+              Seu mês vira uma vila medieval. Cada categoria de gasto é uma construção: o castelo é
+              a moradia, o moinho é o mercado, a taverna é o lazer. Estourou o orçamento, aquele
+              prédio pega fogo. Sobrou dinheiro, a mina de ouro cresce.
+            </p>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href="/vila"
+                className="inline-flex h-12 items-center justify-center rounded-xl bg-white px-6 text-base font-bold text-slate-900 transition hover:bg-slate-100"
+              >
+                Ver a Vila
+              </Link>
+              <span className="inline-flex h-12 items-center rounded-xl border border-white/25 px-5 text-sm text-slate-200">
+                Individual e para casais
+              </span>
+            </div>
+          </div>
+        </section>
 
       <footer className="border-t border-slate-200 py-8">
         <div className="mx-auto max-w-5xl px-4 text-center text-sm text-slate-500">

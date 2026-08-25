@@ -21,10 +21,14 @@ import {
   todayInTimeZone,
   zonedTimeToUtc,
 } from '../scheduling/time';
+import { amountForKind, paymentReference } from '../payments';
 import {
   BLOCKING_STATUSES,
   type Appointment,
   type AppointmentSource,
+  type Payment,
+  type PaymentKind,
+  type PaymentMethod,
   type Professional,
   type Service,
   type Store,
@@ -230,6 +234,8 @@ export interface CreateAppointmentInput {
   notes?: string;
   extraFields?: Record<string, string>;
   source: AppointmentSource;
+  /** O que o checkout declarou ter sido pago. O valor é recalculado aqui. */
+  payment?: { method: PaymentMethod; kind: PaymentKind } | null;
   /** The panel may book past the lead time and outside opening hours. */
   allowOutsideRules?: boolean;
   now?: Date;
@@ -331,6 +337,25 @@ export async function createAppointment(
 
   const customer = await upsertCustomerByPhone(store.id, input.customer);
 
+  /*
+   * O valor pago é derivado do preço e do percentual de sinal guardados aqui,
+   * nunca do que o navegador enviou: senão bastaria adulterar a requisição
+   * para "pagar" um sinal de um centavo.
+   */
+  const paidAmount = input.payment ? amountForKind(service, input.payment.kind) : 0;
+  const payment: Payment | null =
+    input.payment && paidAmount > 0
+      ? {
+          method: input.payment.method,
+          kind: input.payment.kind,
+          amount: paidAmount,
+          total: service.price,
+          status: 'pago',
+          paidAt: new Date().toISOString(),
+          reference: paymentReference(input.payment.method),
+        }
+      : null;
+
   const appointmentRef = appointmentsRef(store.id).doc();
   const payload = {
     customerId: customer.id,
@@ -352,6 +377,7 @@ export async function createAppointment(
     source: input.source,
     confirmationSentAt: null,
     reminderSentAt: null,
+    payment,
   };
 
   // Final, atomic guard against the double-booking race.

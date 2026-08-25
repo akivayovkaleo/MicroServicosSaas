@@ -52,21 +52,16 @@ export const POST = route(async (request: Request) => {
     notes: body.notes,
     extraFields,
     source: 'link_publico',
+    payment: body.payment ?? null,
   });
 
   const notification = await notifyConfirmation(store, appointment);
 
   return jsonOk(
     {
-      appointment: {
-        id: appointment.id,
-        date: appointment.date,
-        startTime: appointment.startTime,
-        endTime: appointment.endTime,
-        serviceName: appointment.serviceName,
-        professionalName: appointment.professionalName,
-        customerName: appointment.customerName,
-      },
+      // A tela de confirmação mostra o pagamento, então devolve o registro
+      // inteiro — todos os campos aqui são do próprio agendamento do cliente.
+      appointment,
       whatsappSent: notification.ok,
     },
     { status: 201 },

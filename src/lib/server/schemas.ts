@@ -80,6 +80,12 @@ export const professionalSchema = z.object({
 
 export const professionalUpdateSchema = professionalSchema.partial();
 
+/** O que o checkout informa. O valor é recalculado no servidor, nunca aceito. */
+export const paymentIntentSchema = z.object({
+  method: z.enum(['pix', 'cartao', 'presencial']),
+  kind: z.enum(['total', 'sinal', 'nenhum']),
+});
+
 export const publicBookingSchema = z.object({
   slug: z.string().trim().min(1),
   serviceId: z.string().trim().min(1, 'escolha um serviço'),
@@ -91,6 +97,7 @@ export const publicBookingSchema = z.object({
   customerEmail: z.string().trim().email('e-mail inválido').or(z.literal('')).default(''),
   notes: z.string().trim().max(500).default(''),
   extraFields: z.record(z.string().max(500)).default({}),
+  payment: paymentIntentSchema.nullish(),
 });
 
 export const manualBookingSchema = z.object({

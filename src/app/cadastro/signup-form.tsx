@@ -11,6 +11,9 @@ export function SignupForm() {
   const router = useRouter();
   const { user, loading, configError, isDemo, signup } = useAuth();
 
+  // Instalação self-hosted de uso pessoal pode fechar o cadastro público.
+  const signupDisabled = process.env.NEXT_PUBLIC_DISABLE_SIGNUP === 'true';
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -63,6 +66,15 @@ export function SignupForm() {
         <p className="mt-1 text-sm text-slate-500">
           Leva menos de dois minutos para colocar sua agenda no ar.
         </p>
+
+        {signupDisabled && (
+          <div className="mt-4">
+            <Alert tone="warning">
+              O cadastro está fechado nesta instalação. Peça um acesso ao responsável ou entre com
+              uma conta existente.
+            </Alert>
+          </div>
+        )}
 
         {configError && (
           <div className="mt-4">
@@ -118,7 +130,13 @@ export function SignupForm() {
 
           {error && <Alert tone="error">{error}</Alert>}
 
-          <Button type="submit" fullWidth size="lg" loading={submitting} disabled={!!configError}>
+          <Button
+            type="submit"
+            fullWidth
+            size="lg"
+            loading={submitting}
+            disabled={!!configError || signupDisabled}
+          >
             Criar conta
           </Button>
         </form>
