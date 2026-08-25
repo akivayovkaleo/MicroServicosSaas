@@ -1,0 +1,321 @@
+import 'server-only';
+
+import { ApiError } from './api';
+import { FieldValue, db } from './firebase-admin';
+import { appointmentsRef, listProfessionals, listServices, upsertCustomerByPhone } from './repository';
+import { appointmentFromDoc } from './serialize';
+import {
+  combineProfessionalSlots,
+  computeAvailableSlots,
+  type Interval,
+  overlaps,
+  pickLeastBusyProfessional,
+} from '../scheduling/availability';
+import {
+  addDays,
+  daysBetween,
+  formatTime,
+  isValidDate,
+  isValidTime,
+  parseTime,
+  todayInTimeZone,
+  zonedTimeToUtc,
+} from '../scheduling/time';
+import {
+  BLOCKING_STATUSES,
+  type Appointment,
+  type AppointmentSource,
+  type Professional,
+  type Service,
+  type Store,
+} from '../types';
+import { getVertical } from '../verticals';
+
+/** Sentinel used by the public page for "no preference". */
+export const ANY_PROFESSIONAL = 'any';
+
+export interface DayAvailability {
+  date: string;
+  /** Every start time offered, across all eligible professionals. */
+  slots: string[];
+  /** Who can take each slot — lets the client show "with whom" if it wants. */
+  bySlot: Record<string, string[]>;
+}
+
+interface BusyByProfessional {
+  intervals: Record<string, Interval[]>;
+  load: Record<string, number>;
+}
+
+/** Turns a day's appointments into busy intervals per professional. */
+function busyFromAppointments(appointments: Appointment[]): BusyByProfessional {
+  const intervals: Record<string, Interval[]> = {};
+  const load: Record<string, number> = {};
+
+  for (const appointment of appointments) {
+    if (!BLOCKING_STATUSES.includes(appointment.status)) continue;
+    if (!isValidTime(appointment.startTime) || !isValidTime(appointment.endTime)) continue;
+
+    const start = parseTime(appointment.startTime);
+    const end = parseTime(appointment.endTime);
+    if (end <= start) continue;
+
+    (intervals[appointment.professionalId] ??= []).push({ start, end });
+    load[appointment.professionalId] = (load[appointment.professionalId] ?? 0) + 1;
+  }
+
+  return { intervals, load };
+}
+
+/** Professionals who are active and actually perform the given service. */
+export function eligibleProfessionals(
+  professionals: Professional[],
+  serviceId: string,
+): Professional[] {
+  return professionals.filter(
+    (pro) =>
+      pro.active &&
+      // An empty list means "does everything" — the sensible default for a
+      // one-person shop that never touched the service assignment screen.
+      (pro.serviceIds.length === 0 || pro.serviceIds.includes(serviceId)),
+  );
+}
+
+async function appointmentsOn(storeId: string, date: string): Promise<Appointment[]> {
+  const snapshot = await appointmentsRef(storeId).where('date', '==', date).get();
+  return snapshot.docs.map((doc) => appointmentFromDoc(doc.id, doc.data()));
+}
+
+export interface AvailabilityQuery {
+  store: Store;
+  serviceId: string;
+  /** A professional id, or ANY_PROFESSIONAL. */
+  professionalId: string;
+  date: string;
+  now?: Date;
+}
+
+export async function getDayAvailability(query: AvailabilityQuery): Promise<DayAvailability> {
+  const { store, date } = query;
+  const now = query.now ?? new Date();
+
+  if (!isValidDate(date)) throw new ApiError(400, 'Data inválida.');
+
+  const [services, professionals] = await Promise.all([
+    listServices(store.id, { onlyActive: true }),
+    listProfessionals(store.id, { onlyActive: true }),
+  ]);
+
+  const service = services.find((item) => item.id === query.serviceId);
+  if (!service) {
+    throw new ApiError(404, 'Serviço não encontrado ou indisponível.', 'service_not_found');
+  }
+
+  const emptyDay: DayAvailability = { date, slots: [], bySlot: {} };
+
+  // Outside the bookable window there is nothing to compute.
+  const today = todayInTimeZone(store.timezone, now);
+  if (date < today) return emptyDay;
+  if (daysBetween(today, date) > store.bookingHorizonDays) return emptyDay;
+
+  let candidates = eligibleProfessionals(professionals, service.id);
+  if (query.professionalId !== ANY_PROFESSIONAL) {
+    candidates = candidates.filter((pro) => pro.id === query.professionalId);
+  }
+  if (candidates.length === 0) return emptyDay;
+
+  const busy = busyFromAppointments(await appointmentsOn(store.id, date));
+
+  const perProfessional = candidates.map((pro) => ({
+    professionalId: pro.id,
+    slots: computeAvailableSlots({
+      date,
+      timeZone: store.timezone,
+      businessHours: store.businessHours,
+      workingHours: pro.workingHours,
+      serviceDurationMinutes: service.durationMinutes,
+      busy: busy.intervals[pro.id] ?? [],
+      slotIntervalMinutes: store.slotIntervalMinutes,
+      minLeadTimeMinutes: store.minLeadTimeMinutes,
+      now,
+    }),
+  }));
+
+  const combined = combineProfessionalSlots(perProfessional);
+  return { date, slots: combined.slots, bySlot: combined.bySlot };
+}
+
+/**
+ * Availability for a stretch of days, used by the public page to grey out the
+ * days with nothing free before the customer taps them.
+ */
+export async function getAvailabilityRange(
+  query: Omit<AvailabilityQuery, 'date'> & { from: string; days: number },
+): Promise<DayAvailability[]> {
+  const days = Math.min(Math.max(1, query.days), 31);
+  const dates = Array.from({ length: days }, (_, index) => addDays(query.from, index));
+
+  return Promise.all(
+    dates.map((date) => getDayAvailability({ ...query, date })),
+  );
+}
+
+export interface CreateAppointmentInput {
+  store: Store;
+  serviceId: string;
+  professionalId: string;
+  date: string;
+  startTime: string;
+  customer: { name: string; phone: string; email?: string | null };
+  notes?: string;
+  extraFields?: Record<string, string>;
+  source: AppointmentSource;
+  /** The panel may book past the lead time and outside opening hours. */
+  allowOutsideRules?: boolean;
+  now?: Date;
+}
+
+export interface CreateAppointmentResult {
+  appointment: Appointment;
+  service: Service;
+  professional: Professional;
+}
+
+/**
+ * Books a slot.
+ *
+ * The overlap check and the write happen inside one Firestore transaction, so
+ * two customers tapping the same 14:00 at the same moment cannot both get it —
+ * the loser is retried by Firestore, sees the new appointment, and is told the
+ * slot is gone.
+ */
+export async function createAppointment(
+  input: CreateAppointmentInput,
+): Promise<CreateAppointmentResult> {
+  const { store } = input;
+  const now = input.now ?? new Date();
+
+  if (!isValidDate(input.date)) throw new ApiError(400, 'Data inválida.');
+  if (!isValidTime(input.startTime)) throw new ApiError(400, 'Horário inválido.');
+
+  const [services, professionals] = await Promise.all([
+    listServices(store.id, { onlyActive: true }),
+    listProfessionals(store.id, { onlyActive: true }),
+  ]);
+
+  const service = services.find((item) => item.id === input.serviceId);
+  if (!service) {
+    throw new ApiError(404, 'Serviço não encontrado ou indisponível.', 'service_not_found');
+  }
+
+  const candidates = eligibleProfessionals(professionals, service.id);
+  if (candidates.length === 0) {
+    const terms = getVertical(store.vertical).terms;
+    throw new ApiError(
+      409,
+      `Nenhum ${terms.professional} disponível para este ${terms.service}.`,
+      'no_professional',
+    );
+  }
+
+  // Which professional takes it is decided against live availability, so an
+  // "any professional" booking never lands on someone who just got booked.
+  let professional: Professional | undefined;
+
+  if (input.professionalId === ANY_PROFESSIONAL) {
+    const availability = await getDayAvailability({
+      store,
+      serviceId: service.id,
+      professionalId: ANY_PROFESSIONAL,
+      date: input.date,
+      now,
+    });
+    const free = availability.bySlot[input.startTime] ?? [];
+    const busy = busyFromAppointments(await appointmentsOn(store.id, input.date));
+    const chosen = pickLeastBusyProfessional(free, busy.load);
+
+    if (!chosen) throw new ApiError(409, 'Esse horário acabou de ser preenchido.', 'slot_taken');
+    professional = candidates.find((pro) => pro.id === chosen);
+  } else {
+    professional = candidates.find((pro) => pro.id === input.professionalId);
+  }
+
+  if (!professional) {
+    throw new ApiError(404, 'Profissional não encontrado ou indisponível.', 'professional_not_found');
+  }
+
+  if (!input.allowOutsideRules) {
+    const availability = await getDayAvailability({
+      store,
+      serviceId: service.id,
+      professionalId: professional.id,
+      date: input.date,
+      now,
+    });
+    if (!availability.slots.includes(input.startTime)) {
+      throw new ApiError(409, 'Esse horário não está mais disponível.', 'slot_taken');
+    }
+  }
+
+  const startMinutes = parseTime(input.startTime);
+  const endMinutes = startMinutes + service.durationMinutes;
+  const endTime = formatTime(Math.min(endMinutes, 24 * 60));
+
+  const customer = await upsertCustomerByPhone(store.id, input.customer);
+
+  const appointmentRef = appointmentsRef(store.id).doc();
+  const payload = {
+    customerId: customer.id,
+    serviceId: service.id,
+    professionalId: professional.id,
+    customerName: customer.name,
+    customerPhone: customer.phone,
+    serviceName: service.name,
+    professionalName: professional.name,
+    servicePrice: service.price,
+    date: input.date,
+    startTime: input.startTime,
+    endTime,
+    startAt: zonedTimeToUtc(input.date, input.startTime, store.timezone),
+    status: 'agendado' as const,
+    notes: input.notes ?? '',
+    extraFields: input.extraFields ?? {},
+    createdAt: FieldValue.serverTimestamp(),
+    source: input.source,
+    confirmationSentAt: null,
+    reminderSentAt: null,
+  };
+
+  // Final, atomic guard against the double-booking race.
+  await db().runTransaction(async (transaction) => {
+    const sameDay = await transaction.get(
+      appointmentsRef(store.id).where('date', '==', input.date),
+    );
+
+    const candidate: Interval = { start: startMinutes, end: endMinutes };
+    for (const doc of sameDay.docs) {
+      const existing = appointmentFromDoc(doc.id, doc.data());
+      if (existing.professionalId !== professional.id) continue;
+      if (!BLOCKING_STATUSES.includes(existing.status)) continue;
+      if (!isValidTime(existing.startTime) || !isValidTime(existing.endTime)) continue;
+
+      const taken: Interval = {
+        start: parseTime(existing.startTime),
+        end: parseTime(existing.endTime),
+      };
+      if (overlaps(candidate, taken)) {
+        throw new ApiError(409, 'Esse horário acabou de ser preenchido.', 'slot_taken');
+      }
+    }
+
+    transaction.create(appointmentRef, payload);
+  });
+
+  const appointment = appointmentFromDoc(appointmentRef.id, {
+    ...payload,
+    createdAt: new Date(),
+    startAt: payload.startAt,
+  });
+
+  return { appointment, service, professional };
+}
