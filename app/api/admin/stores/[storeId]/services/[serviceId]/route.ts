@@ -1,5 +1,5 @@
 import { ApiError, jsonOk, parseBody, requireStoreOwner, route } from '@/lib/server/api';
-import { appointmentsRef, professionalsRef, servicesRef } from '@/lib/server/repository';
+import { findFutureAppointment, professionalsRef, servicesRef } from '@/lib/server/repository';
 import { serviceUpdateSchema } from '@/lib/server/schemas';
 import { serviceFromDoc } from '@/lib/server/serialize';
 import { FieldValue } from '@/lib/server/firebase-admin';
@@ -37,13 +37,13 @@ export const DELETE = route(async (request: Request, context: Context) => {
   if (!existing.exists) throw new ApiError(404, 'Serviço não encontrado.');
 
   const today = todayInTimeZone(store.timezone);
-  const upcoming = await appointmentsRef(storeId)
-    .where('serviceId', '==', serviceId)
-    .where('date', '>=', today)
-    .limit(1)
-    .get();
+  const upcoming = await findFutureAppointment(
+    storeId,
+    today,
+    (appointment) => appointment.serviceId === serviceId,
+  );
 
-  if (!upcoming.empty) {
+  if (upcoming) {
     await ref.update({ active: false });
     return jsonOk({
       deleted: false,

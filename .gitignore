@@ -15,3 +15,9 @@ yarn-error.log*
 next-env.d.ts
 coverage
 .firebase
+
+# Firebase emulator artifacts
+*-debug.log
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

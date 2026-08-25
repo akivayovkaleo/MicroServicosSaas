@@ -150,6 +150,30 @@ export async function listAppointmentsForCustomer(
 }
 
 /**
+ * First upcoming appointment matching `match`, or null.
+ *
+ * Deliberately queried by date alone and filtered in memory. Combining an
+ * equality filter (serviceId, professionalId) with a range filter on `date`
+ * would require a composite index — something the caller would have to deploy
+ * by hand, and which the emulator does not enforce, so it would break only
+ * after going live. The set of future appointments is small by nature.
+ */
+export async function findFutureAppointment(
+  storeId: string,
+  fromDate: string,
+  match: (appointment: Appointment) => boolean,
+): Promise<Appointment | null> {
+  const snapshot = await appointmentsRef(storeId).where('date', '>=', fromDate).get();
+
+  for (const doc of snapshot.docs) {
+    const appointment = appointmentFromDoc(doc.id, doc.data());
+    if (appointment.status === 'cancelado') continue;
+    if (match(appointment)) return appointment;
+  }
+  return null;
+}
+
+/**
  * Finds an existing customer by phone, or creates one.
  *
  * Phone is the identity a walk-in customer actually has, so the public page

@@ -143,7 +143,18 @@ export function AppointmentRow({
           {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
         </div>
 
-        {busy && <Spinner className="mt-1 h-4 w-4 text-slate-400" />}
+        <div className="flex shrink-0 items-center gap-1">
+          {busy && <Spinner className="h-4 w-4 text-slate-400" />}
+          <button
+            type="button"
+            onClick={() => setConfirmingDelete(true)}
+            disabled={busy !== null}
+            aria-label={`Excluir agendamento de ${appointment.customerName}`}
+            className="rounded-lg p-2 text-slate-300 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+          >
+            <TrashIcon className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2 pl-0 sm:pl-[4.25rem]">
@@ -192,16 +203,6 @@ export function AppointmentRow({
           </Button>
         )}
 
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => setConfirmingDelete(true)}
-          disabled={busy !== null}
-          aria-label="Excluir agendamento"
-          className="!text-slate-400 hover:!text-red-600"
-        >
-          <TrashIcon className="h-4 w-4" />
-        </Button>
       </div>
 
       <ConfirmDialog

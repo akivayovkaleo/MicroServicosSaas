@@ -278,43 +278,51 @@ export async function createAppointment(
     );
   }
 
-  // Which professional takes it is decided against live availability, so an
-  // "any professional" booking never lands on someone who just got booked.
+  /*
+   * Resolve who takes the booking and validate the slot in a single
+   * availability pass. It is needed either to choose a professional for an
+   * "any professional" request, or to check the slot for a named one — and
+   * running it twice would double the reads on the hottest path in the app.
+   */
+  const needsAvailability =
+    input.professionalId === ANY_PROFESSIONAL || !input.allowOutsideRules;
+
+  const availability = needsAvailability
+    ? await getDayAvailability({
+        store,
+        serviceId: service.id,
+        professionalId: input.professionalId,
+        date: input.date,
+        now,
+      })
+    : null;
+
   let professional: Professional | undefined;
 
   if (input.professionalId === ANY_PROFESSIONAL) {
-    const availability = await getDayAvailability({
-      store,
-      serviceId: service.id,
-      professionalId: ANY_PROFESSIONAL,
-      date: input.date,
-      now,
-    });
-    const free = availability.bySlot[input.startTime] ?? [];
-    const busy = busyFromAppointments(await appointmentsOn(store.id, input.date));
-    const chosen = pickLeastBusyProfessional(free, busy.load);
+    const free = availability?.bySlot[input.startTime] ?? [];
 
-    if (!chosen) throw new ApiError(409, 'Esse horário acabou de ser preenchido.', 'slot_taken');
+    if (free.length === 0 && !input.allowOutsideRules) {
+      throw new ApiError(409, 'Esse horário acabou de ser preenchido.', 'slot_taken');
+    }
+
+    // Spread the work: whoever is free with the lightest day takes it. When
+    // the owner is forcing a booking outside the rules, everyone is eligible.
+    const load = busyFromAppointments(await appointmentsOn(store.id, input.date)).load;
+    const pool = free.length > 0 ? free : candidates.map((pro) => pro.id);
+    const chosen = pickLeastBusyProfessional(pool, load);
+
     professional = candidates.find((pro) => pro.id === chosen);
   } else {
     professional = candidates.find((pro) => pro.id === input.professionalId);
+
+    if (professional && availability && !availability.slots.includes(input.startTime)) {
+      throw new ApiError(409, 'Esse horário não está mais disponível.', 'slot_taken');
+    }
   }
 
   if (!professional) {
     throw new ApiError(404, 'Profissional não encontrado ou indisponível.', 'professional_not_found');
-  }
-
-  if (!input.allowOutsideRules) {
-    const availability = await getDayAvailability({
-      store,
-      serviceId: service.id,
-      professionalId: professional.id,
-      date: input.date,
-      now,
-    });
-    if (!availability.slots.includes(input.startTime)) {
-      throw new ApiError(409, 'Esse horário não está mais disponível.', 'slot_taken');
-    }
   }
 
   const startMinutes = parseTime(input.startTime);
