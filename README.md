@@ -92,6 +92,7 @@ Configurar o Firebase troca o backend sem mudar nenhuma tela.
 
 | Documento | Assunto |
 | --- | --- |
+| [`docs/O_QUE_FALTA.md`](./docs/O_QUE_FALTA.md) | **Comece aqui.** O que falta para vender, em ordem, com tamanho de cada item — e a Vila v2 reespecificada |
 | [`docs/GUIA_VILA.md`](./docs/GUIA_VILA.md) | Mecânica da Vila, estados, nota de saúde, roteiro de testes e backlog |
 | [`docs/DEPLOY.md`](./docs/DEPLOY.md) | Vercel, Docker, TrueNAS, volume persistente e verificação pós-deploy |
 | [`docs/COMERCIAL_E_SETUP.md`](./docs/COMERCIAL_E_SETUP.md) | Planos, precificação, playbook de venda e resumo da stack |
