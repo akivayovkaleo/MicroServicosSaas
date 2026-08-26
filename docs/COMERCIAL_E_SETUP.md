@@ -165,15 +165,15 @@ src/
   app/
     loja/[slug]/        Landing page do estabelecimento + agendamento + checkout
     admin/              Painel autenticado
-    vila/               Controle financeiro gamificado
+    vila/               ⚠ outro projeto — ver A_VILA_MIGRAR.md
     api/                Rotas de servidor (modo produção)
   components/
     dashboard/          VillageView, TraditionalView, cena SVG
     ui/                 Primitivas compartilhadas
   lib/
     scheduling/         Motor de horários e fuso — puro
-    finance/            Modelo financeiro e saúde da vila — puro
-    ai/                 Contratos e conselheiro simulado
+    finance/            ⚠ outro projeto
+    ai/                 ⚠ outro projeto
     demo/               Banco em localStorage e dados de exemplo
     server/             Admin SDK, repositório, regras de negócio
     client/             Adaptador de dados do navegador
@@ -203,7 +203,8 @@ npm run build      # compilação de produção
 
 Sem nenhuma variável de ambiente, o app sobe em modo demonstração e funciona
 inteiro. Para o backend real, veja o `README.md`; para publicar,
-[`DEPLOY.md`](./DEPLOY.md); para a Vila, [`GUIA_VILA.md`](./GUIA_VILA.md).
+[`DEPLOY.md`](./DEPLOY.md); para o que ainda falta,
+[`O_QUE_FALTA.md`](./O_QUE_FALTA.md).
 
 ---
 

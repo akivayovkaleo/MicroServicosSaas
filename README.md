@@ -4,9 +4,6 @@ Plataforma multi-tenant de agendamento: cada estabelecimento tem uma **landing
 page própria**, onde o cliente final escolhe o serviço, vê os horários realmente
 livres, paga o sinal e confirma — sem criar conta.
 
-No mesmo repositório vive **A Vila**, o controle financeiro gamificado
-([guia completo](./docs/GUIA_VILA.md)).
-
 O motor de agendamento é genérico. A Fase 1 entrega salão de beleza e barbearia
 prontos para vender; construtora (visita técnica/vistoria) já está modelada e
 entra sem reescrever schema, engine ou rotas.
@@ -22,7 +19,7 @@ Abra <http://localhost:3000/login> e clique em **Entrar na demonstração**.
 Sem Firebase configurado o app entra sozinho em **modo demonstração**: um salão
 já em funcionamento, com agenda, clientes e histórico, tudo no `localStorage` do
 navegador. Dá para percorrer o produto inteiro — painel, link público, checkout
-do sinal e a Vila — sem banco de dados, sem chave de API e sem custo.
+do sinal — sem banco de dados, sem chave de API e sem custo.
 
 Configurar o Firebase troca o backend sem mudar nenhuma tela.
 
@@ -71,15 +68,6 @@ Configurar o Firebase troca o backend sem mudar nenhuma tela.
   de inadimplência.
 - Configurações: identidade, logo, capa, cor, fuso, expediente e regras de agendamento.
 
-**A Vila (`/vila`)** — controle financeiro gamificado
-
-- Cada categoria de gasto é uma construção: castelo (moradia), moinho
-  (alimentação), taverna (lazer), mina de ouro (metas).
-- Estourou o teto, o prédio pega fogo; entre 80% e 100%, entra em obras.
-- Alternância em um clique entre a cena e o painel tradicional.
-- Espaço individual e espaço do casal, com acerto de contas.
-- Conselheiro que lê os números e escreve o diagnóstico em português.
-
 **Notificações**
 
 - Confirmação automática ao agendar.
@@ -92,8 +80,7 @@ Configurar o Firebase troca o backend sem mudar nenhuma tela.
 
 | Documento | Assunto |
 | --- | --- |
-| [`docs/O_QUE_FALTA.md`](./docs/O_QUE_FALTA.md) | **Comece aqui.** O que falta para vender, em ordem, com tamanho de cada item — e a Vila v2 reespecificada |
-| [`docs/GUIA_VILA.md`](./docs/GUIA_VILA.md) | Mecânica da Vila, estados, nota de saúde, roteiro de testes e backlog |
+| [`docs/O_QUE_FALTA.md`](./docs/O_QUE_FALTA.md) | **Comece aqui.** O que falta para vender, em ordem, com tamanho de cada item |
 | [`docs/DEPLOY.md`](./docs/DEPLOY.md) | Vercel, Docker, TrueNAS, volume persistente e verificação pós-deploy |
 | [`docs/COMERCIAL_E_SETUP.md`](./docs/COMERCIAL_E_SETUP.md) | Planos, precificação, playbook de venda e resumo da stack |
 
@@ -362,7 +349,7 @@ src/
     admin/                Painel autenticado
       onboarding/         Cadastro inicial da loja
       [storeId]/          Agenda, serviços, profissionais, clientes, ajustes
-    vila/                 Controle financeiro gamificado
+    vila/                 ⚠ NÃO faz parte deste produto — ver AVISO abaixo
     api/
       public/             Endpoints sem login: loja, disponibilidade, agendar
       admin/              Endpoints do painel (exigem token + dono da loja)
@@ -373,8 +360,8 @@ src/
     ui/                   Primitivas compartilhadas
   lib/
     scheduling/           Motor de horários e fuso — puro, sem dependências
-    finance/              Modelo financeiro e saúde da vila — puro
-    ai/                   Contratos e conselheiro simulado
+    finance/              ⚠ NÃO faz parte deste produto
+    ai/                   ⚠ NÃO faz parte deste produto
     demo/                 Banco em localStorage e dados de exemplo
     server/               Admin SDK, repositório, regras de negócio
     client/               Adaptador de dados do navegador
@@ -382,6 +369,12 @@ src/
     verticals.ts          Dicionário de termos e campos por vertical
     whatsapp.ts           Cloud API: envio, templates e assinatura do webhook
 ```
+
+> **⚠ Código que não pertence a este projeto.** As pastas `src/app/vila`,
+> `src/lib/finance`, `src/lib/ai` e `src/components/dashboard` são de **A Vila**,
+> um produto separado. Foram escritas aqui por engano e estão isoladas: nada do
+> agendamento importa nada delas. Podem ser removidas sem afetar este produto —
+> veja `docs/A_VILA_MIGRAR.md`.
 
 **Um adaptador decide a origem dos dados.** `src/lib/client/data.ts` é o único
 lugar que sabe se a informação vem do `localStorage` ou das rotas `/api`.
@@ -520,8 +513,8 @@ um profissional com agenda.
 94 testes cobrem o que quebra em silêncio: aritmética de horários, conversão de
 fuso com horário de verão, encaixe do serviço dentro do expediente, intervalo de
 almoço, antecedência mínima, cálculo do sinal, integridade do BR Code do Pix
-(CRC16 contra o vetor canônico), saúde financeira da Vila, assinatura do webhook
-e leitura do payload da Meta.
+(CRC16 contra o vetor canônico), assinatura do webhook e leitura do payload da
+Meta.
 
 O motor não depende de Firebase, então roda em milissegundos e sem credenciais.
 

@@ -1,5 +1,10 @@
 # Guia da Vila
 
+> **⚠ A Vila é um projeto separado**, não faz parte da plataforma de
+> agendamento deste repositório. Este guia e o código correspondente estão aqui
+> por engano — veja [`A_VILA_MIGRAR.md`](./A_VILA_MIGRAR.md) para levá-los ao
+> projeto certo.
+
 Como o controle financeiro vira uma vila, o que cada construção significa e
 por que ela muda de aparência.
 
